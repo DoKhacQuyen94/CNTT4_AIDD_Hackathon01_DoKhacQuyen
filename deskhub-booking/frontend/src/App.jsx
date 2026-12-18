@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { checkInBooking, createBooking, fetchBookings, fetchHealth, fetchZones } from "./api/bookingsApi";
+import {
+  checkInBooking,
+  createBooking,
+  extendBooking,
+  fetchBookingDetail,
+  fetchBookings,
+  fetchHealth,
+  fetchZones,
+} from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   zoneId: "1",
@@ -30,6 +38,9 @@ export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", zoneType: "", q: "" });
   const [banner, setBanner] = useState(null);
+  const [extendingBooking, setExtendingBooking] = useState(null);
+  const [extraDaysInput, setExtraDaysInput] = useState("1");
+  const [historyDetail, setHistoryDetail] = useState(null);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -71,6 +82,34 @@ export default function App() {
       await checkInBooking(bookingId);
       setBanner({ type: "ok", text: `Đã check-in đơn #${bookingId}` });
       await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleExtendSubmit(event) {
+    event.preventDefault();
+    if (!extendingBooking) return;
+    try {
+      const parsedDays = Number(extraDaysInput);
+      const data = await extendBooking(extendingBooking.id, parsedDays);
+      setBanner({
+        type: "ok",
+        text: `Đã gia hạn đơn #${extendingBooking.id} thêm ${parsedDays} ngày · Phí: ${money(data.fee)}`,
+      });
+      setExtendingBooking(null);
+      setExtraDaysInput("1");
+      setHistoryDetail({ booking: data.booking, history: data.history });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleViewHistory(bookingId) {
+    try {
+      const data = await fetchBookingDetail(bookingId);
+      setHistoryDetail(data);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -141,16 +180,95 @@ export default function App() {
                 <td>{money(booking.bookingFee + booking.extensionFee)}</td>
                 <td>{money(booking.deposit)}</td>
                 <td>{STATUS_LABELS[booking.status] || booking.status}</td>
-                <td>
+                <td className="actions-cell">
                   {booking.status === "RESERVED" && (
                     <button type="button" onClick={() => handleCheckIn(booking.id)}>Check-in</button>
                   )}
+                  {(booking.status === "RESERVED" || booking.status === "ACTIVE") && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setExtendingBooking(booking);
+                        setExtraDaysInput("1");
+                      }}
+                    >
+                      Gia hạn
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => handleViewHistory(booking.id)}
+                  >
+                    Lịch sử ({booking.extensionCount})
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {extendingBooking && (
+        <div className="card">
+          <h3>Gia hạn đơn #{extendingBooking.id} – {extendingBooking.customerName}</h3>
+          <div className="meta">
+            Khu: {extendingBooking.zone?.name} · Kỳ hiện tại: {extendingBooking.startDate} → {extendingBooking.endDate} · Đã gia hạn: {extendingBooking.extensionCount}/3 lần
+          </div>
+          <form className="filter-row" onSubmit={handleExtendSubmit}>
+            <label>
+              Số ngày thêm (1–10):{" "}
+              <input
+                type="number"
+                min="1"
+                max="10"
+                step="1"
+                value={extraDaysInput}
+                onChange={(e) => setExtraDaysInput(e.target.value)}
+              />
+            </label>
+            <button type="submit">Xác nhận gia hạn</button>
+            <button type="button" className="secondary" onClick={() => setExtendingBooking(null)}>
+              Đóng
+            </button>
+          </form>
+        </div>
+      )}
+
+      {historyDetail && (
+        <div className="card">
+          <div className="section-header">
+            <h3>Lịch sử gia hạn đơn #{historyDetail.booking.id} – {historyDetail.booking.customerName}</h3>
+            <button type="button" className="secondary" onClick={() => setHistoryDetail(null)}>
+              Đóng
+            </button>
+          </div>
+          {historyDetail.history.length === 0 ? (
+            <div className="meta">Chưa có bản ghi gia hạn nào trong hệ thống.</div>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Lần</th><th>Ngày gia hạn</th><th>Kết thúc cũ</th><th>Kết thúc mới</th><th>Số ngày thêm</th><th>Phí gia hạn</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyDetail.history.map((item, idx) => (
+                  <tr key={item.id}>
+                    <td>{idx + 1}</td>
+                    <td>{item.createdAt}</td>
+                    <td>{item.oldEndDate}</td>
+                    <td>{item.newEndDate}</td>
+                    <td>{item.extraDays}</td>
+                    <td>{money(item.fee)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }
