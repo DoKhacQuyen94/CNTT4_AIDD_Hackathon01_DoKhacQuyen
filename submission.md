@@ -3,7 +3,7 @@
 - **Mã đề:** 13
 - **Họ và tên:**Đỗ Khắc Quyền
 - **Lớp:**CNTT4
-- **Link repository GitHub:**
+- **Link repository GitHub:** https://github.com/DoKhacQuyen94/CNTT4_AIDD_Hackathon01_DoKhacQuyen
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** OpenJDK 17.0.2 (toolchain Gradle), Node.js v22.23.5
 
